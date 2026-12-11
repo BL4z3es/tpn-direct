@@ -22,7 +22,12 @@ from tpn.control import ServerInfo, Status
 from tpn.prefs import Prefs, PrefsStore
 from tpn.proc import CommandNotFound
 from tpn.service.acl import FileSecurity
-from tpn.service.factory import ConfigError, build_agent
+from tpn.service.factory import (
+    ConfigError,
+    build_agent,
+    recover_unclean_stop,
+    unclean_stop,
+)
 from tpn.service.servers import ServerInventory
 from tpn.state import StateStore
 from tpn.tailscale import TailscaleClient, TailscaleError
@@ -64,6 +69,7 @@ class Service:
         pid_alive: Callable[[int], bool] = host.pid_alive,
         retry_base: float = RETRY_BASE,
         retry_cap: float = RETRY_CAP,
+        recover: Callable[[], None] | None = None,
     ) -> None:
         self.settings = settings
         self.prefs_store = prefs_store
@@ -79,6 +85,9 @@ class Service:
         self._retry_base = retry_base
         self._retry_cap = retry_cap
         self.started_at = wall()
+        self._recover = recover or (
+            lambda: recover_unclean_stop(settings, ts, StateStore(settings.state_file))
+        )
 
         self._lock = threading.RLock()
         self._prefs_lock = threading.Lock()
@@ -95,7 +104,10 @@ class Service:
     # -- lifecycle ---------------------------------------------------------------------------
 
     def start(self) -> None:
-        """Connect at once when the user asked for it (prefs.auto_connect)."""
+        """Clean up after a crashed session, then connect if the user asked for it at boot."""
+        state = StateStore(self.settings.state_file).read()
+        if unclean_stop(state, self._pid_alive):
+            self._recover()
         if not self.read_prefs().auto_connect:
             return
         try:

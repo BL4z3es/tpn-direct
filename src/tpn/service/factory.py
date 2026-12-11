@@ -6,8 +6,12 @@ drift apart. None of the constructors here do I/O: nothing starts until Agent.co
 
 from __future__ import annotations
 
+import logging
+import os
+import time
 from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 from tpn import host
 from tpn.bootstrap import Agent, ConnectOptions, Phase
@@ -25,6 +29,8 @@ from tpn.proc import Runner, SubprocessRunner
 from tpn.state import StateStore
 from tpn.tailscale import TailscaleClient
 from tpn.tor import TorConfig, TorManager
+
+log = logging.getLogger(__name__)
 
 
 class ConfigError(ValueError):
@@ -112,4 +118,55 @@ def build_agent(
         ),
         store=store,
         on_phase=on_phase,
+    )
+
+
+def unclean_stop(state: dict[str, Any] | None, pid_alive: Callable[[int], bool]) -> bool:
+    """True when the state file shows a session whose process died without tearing down."""
+    if not state or state.get("phase") in (None, str(Phase.DISCONNECTED)):
+        return False
+    try:
+        pid = int(state.get("pid") or 0)
+    except (TypeError, ValueError):
+        pid = 0
+    return pid != os.getpid() and not pid_alive(pid)
+
+
+def recover_unclean_stop(
+    settings: Settings,
+    ts: TailscaleClient,
+    store: StateStore,
+    *,
+    controller: DaemonController | None = None,
+) -> None:
+    """Undo what a crashed or killed session left behind.
+
+    A session that dies while on tor leaves tailscaled pointed at a proxy that no longer
+    exists (the Tailscale service's registry value on Windows, the drop-in under systemd), so
+    Tailscale cannot reach anything until tpn connects again. It also leaves the exit node set.
+    Each step is best effort: a step that fails is logged and the rest still run.
+    """
+    log.warning("the last session did not stop cleanly; clearing what it left behind")
+    steps: list[tuple[str, Callable[[], None]]] = [
+        ("clear the exit node", lambda: ts.set_exit_node(None)),
+        (
+            "remove the tor proxy from tailscaled",
+            lambda: (controller or daemon_controller(settings, ts)).shutdown(),
+        ),
+    ]
+    for name, step in steps:
+        try:
+            step()
+        except Exception as e:
+            log.warning("could not %s: %s", name, e)
+    store.write(
+        {
+            "phase": str(Phase.DISCONNECTED),
+            "transport": None,
+            "server": None,
+            "server_ip": None,
+            "detail": "recovered after an unclean stop",
+            "pid": os.getpid(),
+            "updated_at": time.time(),
+        }
     )

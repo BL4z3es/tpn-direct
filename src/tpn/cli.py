@@ -19,7 +19,13 @@ from tpn.config import Settings
 from tpn.control import CONNECTING_PHASES, ControlClient, ControlError, DaemonNotRunning
 from tpn.prefs import Prefs
 from tpn.proc import wait_for
-from tpn.service.factory import ConfigError, build_agent, tailscale_client
+from tpn.service.factory import (
+    ConfigError,
+    build_agent,
+    recover_unclean_stop,
+    tailscale_client,
+    unclean_stop,
+)
 from tpn.state import StateStore
 from tpn.tailscale import TailscaleClient, TailscaleError
 
@@ -89,6 +95,9 @@ def connect(
         log.error("tpn is already running (pid %s); use `tpn disconnect`", previous["pid"])
         raise typer.Exit(1)
 
+    if unclean_stop(previous, _pid_alive):
+        recover_unclean_stop(settings, tailscale_client(settings), store)
+    plat.kill_children_on_exit()
     generated_key = None if auth_key_file else _write_auth_key(settings)
     try:
         agent = build_agent(
