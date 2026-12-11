@@ -12,7 +12,7 @@ design rests on:
 Record results in [`m0-findings.md`](m0-findings.md).
 
 ## Setup
-- **server**: any Linux VPS. Follow "VPN server" in the README (Docker or bare metal). Note its
+- **server**: any Linux VPS. Follow "VPN server" in the README. Note its
   public IP as `$SERVER_IP`.
 - **client**: a Linux VM you can firewall (root). Install `tor`, `tailscale`, `curl`, `jq`.
   Stop the system daemon: `systemctl disable --now tailscaled`.
