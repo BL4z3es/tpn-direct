@@ -131,6 +131,7 @@ packaging/build_server.sh
 ```
 Everything that touches the outside world (tor, the tailscale CLI, HTTP) is injected, so the
 state machine is tested with fakes. Real end-to-end testing needs two machines: see
+[`docs/test-plan.md`](docs/test-plan.md) (Windows laptop and Linux VPS, step by step),
 [`docs/m0-runbook.md`](docs/m0-runbook.md) and [`scripts/e2e.sh`](scripts/e2e.sh).
 
 ## Known gaps (read before trusting this)
@@ -140,8 +141,9 @@ state machine is tested with fakes. Real end-to-end testing needs two machines: 
 - **Unverified against a real block.** The M0 runbook has not been run yet. Whether
   tailscaled logs in cleanly over Tor, and which health strings mean "lost control", are
   assumptions until it is.
-- **No kill switch.** If the agent or tailscaled dies, traffic goes out unencrypted over the
-  normal route. If hiding traffic from the ISP is a hard requirement, that's the next thing
+- **No kill switch.** If tailscaled dies or the exit node is cleared, traffic goes out
+  unencrypted over the normal route. After a crash, tpn clears the stale tor proxy and the exit
+  node when it starts again: the device goes back to its normal route, not to a blocked one. If hiding traffic from the ISP is a hard requirement, that's the next thing
   to build.
 - **Tailscale Inc. knows your identity.** This hides traffic from the local network, not from
   the coordination server.

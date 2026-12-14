@@ -122,9 +122,9 @@ begin
   Result := True;
   if not RegKeyExists(HKLM, 'SYSTEM\CurrentControlSet\Services\Tailscale') then begin
     Answer := MsgBox(
-      'tpn needs the official Tailscale Windows client, but its Tailscale service is not installed.' +
-      #13#10#13#10 + 'Install it from https://tailscale.com/download/windows and run this installer again.' +
-      #13#10#13#10 + 'Open the Tailscale download page now?',
+      'tpn needs the official Tailscale Windows client, but its Tailscale service is not installed.' + #13#10#13#10 +
+      'Install it from https://tailscale.com/download/windows and run this installer again.' + #13#10#13#10 +
+      'Open the Tailscale download page now?',
       mbCriticalError, MB_YESNO);
     if Answer = IDYES then
       ShellExec('open', 'https://tailscale.com/download/windows', '', '', SW_SHOW, ewNoWait, ErrorCode);
@@ -175,7 +175,7 @@ end;
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin
   if CurUninstallStep = usUninstall then begin
-    { These run before {app} is removed. Keep going on failure so the uninstaller can clean up. }
+    { These run before the install directory is removed. Keep going on failure so the uninstaller can clean up. }
     RunHidden(PowerShellExe(), StopServiceCommand());
     RunHidden(ExpandConstant('{app}\tpn.exe'), 'service-uninstall');
     RunHidden(ExpandConstant('{sys}\taskkill.exe'), '/IM tpn-app.exe /F');

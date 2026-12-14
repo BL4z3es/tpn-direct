@@ -14,6 +14,7 @@ import threading
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
+from tpn import host
 from tpn.config import Settings
 from tpn.control import new_token
 from tpn.prefs import PrefsStore
@@ -63,6 +64,7 @@ def run(
     """`service` and `security` are for tests; production builds them from `settings`."""
     settings = settings or Settings()
     stop = stop or threading.Event()
+    host.kill_children_on_exit()
     security = security or FileSecurity()
     security.state_dir(settings.state_dir)
     handler = _file_logging(settings.daemon_log, security)

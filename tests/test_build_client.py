@@ -144,3 +144,26 @@ def test_installer_arguments_match_platform(tmp_path):
     assert args[-1].endswith("tpn.iss")
     with pytest.raises(ValueError, match="Unsupported"):
         module.iscc_args("ISCC.exe", tmp_path, platform="linux-x86_64")
+
+
+def test_installer_script_has_no_stray_preprocessor_lines():
+    """ISPP reads any line that starts with '#' as a directive, so Pascal char codes such as
+    #13#10 must never begin a line, and brace comments in [Code] must not contain braces."""
+    iss = (ROOT / "packaging" / "windows" / "tpn.iss").read_text()
+    directives = ("#if", "#ifndef", "#ifdef", "#elif", "#else", "#endif", "#define", "#error")
+    for number, line in enumerate(iss.splitlines(), 1):
+        stripped = line.lstrip()
+        if stripped.startswith("#"):
+            assert stripped.split()[0] in directives, f"line {number}: {line!r}"
+    code = iss.split("[Code]", 1)[1]
+    depth = 0
+    in_string = False
+    for ch in code:
+        if ch == "'" and depth == 0:
+            in_string = not in_string
+        elif not in_string and ch == "{":
+            depth += 1
+            assert depth == 1, "nested brace in a [Code] comment"
+        elif not in_string and ch == "}":
+            depth -= 1
+    assert depth == 0
